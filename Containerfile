@@ -30,7 +30,6 @@ RUN dnf install -y --setopt=install_weak_deps=False \
     && dnf clean all
 
 ENV LD_LIBRARY_PATH=/opt/rocm/lib \
-    HSA_ENABLE_SDMA=0 \
     TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1
 
 COPY --from=ghcr.io/astral-sh/uv:0.8.15 /uv /uvx /bin/

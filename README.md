@@ -123,7 +123,19 @@ python3 benchmark.py
 
 ### Results on AMD Strix Halo 395+ (Radeon 8060S, ROCm 7.2)
 
-With `--compile` and `TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`:
+Three configurations were benchmarked. All tests used the same five sentences ranging from 12 to 198 characters.
+
+#### 1. Baseline (no `--compile`, no AOTriton SDPA)
+
+```
+Aggregate RTF: 52.6× slower than real-time
+LLM throughput: 0.9 tokens/sec
+Memory bandwidth: 4.2 GB/s
+```
+
+#### 2. With `--compile` + AOTriton SDPA, SDMA disabled (`HSA_ENABLE_SDMA=0`)
+
+Run while other GPU workloads (llama.cpp via Vulkan) shared the integrated GPU:
 
 ```
 Fish Audio S2 — TTS Benchmark
@@ -142,22 +154,42 @@ Aggregate RTF: 32.042
   → 32.04× slower than real-time
 ```
 
-**Per-phase breakdown:**
+#### 3. With `--compile` + AOTriton SDPA, SDMA enabled (no other GPU workloads)
 
-| Phase | Metric | Value |
-|---|---|---|
-| LLM (text → semantic tokens) | Throughput | 7.5–7.9 tokens/sec |
-| LLM | Memory bandwidth | 34–36 GB/s |
-| VQ decoder (tokens → audio) | RTF | ~28× |
-| GPU memory used | | 20.9 GB |
+Run with exclusive GPU access (all competing workloads stopped):
 
-**Impact of optimizations** (baseline → optimized):
+```
+Fish Audio S2 — TTS Benchmark
+========================================================================
+ #  Chars   Wall (s)  Audio (s)      RTF  Text
+------------------------------------------------------------------------
+ 1     12       7.32       1.16     6.31  Hello world.
+ 2     44      94.13       2.93    32.17  The quick brown fox jumps over the lazy dog.
+ 3     45      81.78       2.51    32.61  In a hole in the ground there lived a hobbit.
+ 4    123     215.98       6.87    31.42  Scientists have discovered a new species of dee...
+ 5    198     441.45      14.16    31.17  To be or not to be, that is the question. Wheth...
+------------------------------------------------------------------------
+    TOTAL     840.66      27.63    30.42
 
-| Metric | Baseline | `--compile` + SDPA | Improvement |
+Aggregate RTF: 30.424
+  → 30.42× slower than real-time
+```
+
+#### Comparison
+
+| Metric | Baseline | `--compile` + SDPA (SDMA off) | `--compile` + SDPA (SDMA on) |
 |---|---|---|---|
-| LLM tok/s | 0.9 | 7.5–7.9 | **8.5×** |
-| Memory bandwidth | 4.2 GB/s | 34–36 GB/s | **8.5×** |
-| Overall RTF | 52.6 | 32.0 | **39% faster** |
+| LLM tok/s | 0.9 | 7.5–7.9 | 7.2–7.6 |
+| Memory bandwidth | 4.2 GB/s | 34–36 GB/s | 30–35 GB/s |
+| Overall RTF | 52.6 | 32.0 | 30.4 |
+| GPU memory | — | 20.9 GB | 20.9–21.4 GB |
+
+**Key findings:**
+
+- `--compile` + AOTriton SDPA provides an **8.5× LLM throughput improvement** regardless of SDMA setting
+- SDMA enabled vs disabled shows **negligible difference** in steady-state performance (sentences 2–5 are within noise of each other)
+- The RTF improvement from 32.0 to 30.4 is mostly due to sentence #1 benefiting from a warmer cache, not SDMA itself
+- `HSA_ENABLE_SDMA=0` is **only needed when sharing the GPU** with other workloads (e.g. llama.cpp via Vulkan); it is not set by default
 
 ## ROCm compatibility notes
 
@@ -169,7 +201,9 @@ The [`kyuz0/amd-strix-halo-toolboxes:rocm-7.2`](https://github.com/kyuz0/amd-str
 
 ### HSA_ENABLE_SDMA=0
 
-Required to avoid `Memory critical error by agent node-0 ... Reason: Memory in use` when other GPU workloads (e.g. llama.cpp via Vulkan) share the integrated GPU. Disabling SDMA (System DMA engine) forces the HIP runtime to use shader-based copies instead, avoiding conflicts with other GPU users.
+**Not set by default.** Only needed to avoid `Memory critical error by agent node-0 ... Reason: Memory in use` when other GPU workloads (e.g. llama.cpp via Vulkan) share the integrated GPU. Disabling SDMA (System DMA engine) forces the HIP runtime to use shader-based copies instead, avoiding conflicts with other GPU users.
+
+Benchmarking shows no meaningful performance difference between SDMA enabled and disabled — steady-state LLM throughput and VQ decode times are within noise. If you run Fish Audio alongside other GPU workloads, add `-e HSA_ENABLE_SDMA=0` to your Podman invocation or systemd unit.
 
 ### TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1
 

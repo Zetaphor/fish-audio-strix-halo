@@ -29,7 +29,6 @@ exec podman run --rm \
     --group-add render \
     --security-opt seccomp=unconfined \
     --ipc=host \
-    -e HSA_ENABLE_SDMA=0 \
     -e TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 \
     -v "${CHECKPOINTS_DIR}:/app/checkpoints/s2-pro:ro,z" \
     -v "${REFERENCES_DIR}:/app/references:z" \

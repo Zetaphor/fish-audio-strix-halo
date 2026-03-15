@@ -15,7 +15,6 @@ ExecStart=/usr/bin/podman run --rm \
     --group-add render \
     --security-opt seccomp=unconfined \
     --ipc=host \
-    -e HSA_ENABLE_SDMA=0 \
     -e TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 \
     -v %h/Secondary/Models/fish-audio-s2-pro:/app/checkpoints/s2-pro:ro,z \
     -v %h/Code/fish-audio/references:/app/references:z \
