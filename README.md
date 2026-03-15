@@ -189,3 +189,6 @@ Required for ROCm IPC (inter-process communication) to work correctly in rootles
 | `fish-audio-s2.service` | systemd user unit for running as a service |
 | `benchmark.py` | TTS benchmark script computing RTF |
 | `references/` | Directory for voice cloning reference audio files |
+
+## Acknowledgments
+This entire project — Containerfile, scripts, systemd service, benchmark, documentation, and all ROCm troubleshooting — was written by Claude Opus (claude-4.6-opus).
