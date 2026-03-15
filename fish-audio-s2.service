@@ -1,0 +1,29 @@
+[Unit]
+Description=Fish Audio S2 TTS Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=-/usr/bin/podman stop -t 10 fish-audio-s2
+ExecStartPre=-/usr/bin/podman rm fish-audio-s2
+ExecStart=/usr/bin/podman run --rm \
+    --name fish-audio-s2 \
+    --device /dev/dri \
+    --device /dev/kfd \
+    --group-add video \
+    --group-add render \
+    --security-opt seccomp=unconfined \
+    --ipc=host \
+    -e HSA_ENABLE_SDMA=0 \
+    -e TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1 \
+    -v %h/Secondary/Models/fish-audio-s2-pro:/app/checkpoints/s2-pro:ro,z \
+    -v %h/Code/fish-audio/references:/app/references:z \
+    -p 8095:8095 \
+    fish-audio-s2:rocm7.2
+ExecStop=/usr/bin/podman stop -t 10 fish-audio-s2
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
