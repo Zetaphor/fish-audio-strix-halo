@@ -191,6 +191,27 @@ Aggregate RTF: 30.424
 - The RTF improvement from 32.0 to 30.4 is mostly due to sentence #1 benefiting from a warmer cache, not SDMA itself
 - `HSA_ENABLE_SDMA=0` is **only needed when sharing the GPU** with other workloads (e.g. llama.cpp via Vulkan); it is not set by default
 
+### Optimization research
+
+The following additional optimizations were tested individually against the baseline configuration (`--compile` + AOTriton SDPA, SDMA enabled, exclusive GPU). Each test changed only one variable, with a warmup request before benchmarking.
+
+| Test | Change | RTF | LLM tok/s | Result |
+|---|---|---|---|---|
+| **Baseline** | `--compile` + AOTriton SDPA | **30.4** | 7.2–7.6 | — |
+| `TORCH_BLAS_PREFER_HIPBLASLT=1` | Force hipBLASLt over hipBLAS | 31.6 | 7.2–7.6 | No improvement |
+| `PYTORCH_TUNABLEOP_ENABLED=1` | Auto-tune BLAS kernel selection | — | — | No tunable ops found |
+| `MIOPEN_FIND_MODE=3` | Exhaustive convolution kernel search | 31.6 | 7.2–7.6 | No improvement |
+| `torch.compile(mode="max-autotune")` | Benchmark more Triton kernel configs | 31.6 | 7.2–7.6 | No improvement |
+
+**Why none of these helped:**
+
+- **hipBLASLt**: While isolated microbenchmarks showed hipBLASLt is 7–9× faster than hipBLAS on the skinny matrix-vector products used during LLM decoding (batch=1), `torch.compile` with Triton already generates fused custom kernels that bypass the BLAS library entirely. The hipBLASLt square-GEMM regression (2× slower on 2560×2560) slightly hurt the VQ decoder.
+- **TunableOp**: With `--compile`, all LLM GEMMs are handled by Triton-generated kernels. The VQ decoder uses MIOpen convolutions, not BLAS GEMMs. TunableOp found zero tunable operations.
+- **MIOpen exhaustive search**: The VQ decoder's `IsEnoughWorkspace` warnings persisted — the better kernels require workspace allocation that the model doesn't provide. Exhaustive search over the remaining candidates found no improvement.
+- **torch.compile max-autotune**: The default Triton kernel configurations are already near-optimal for this model's shapes on gfx1151. Additional benchmarking found no better candidates.
+
+**Conclusion:** The current configuration (`--compile` + `TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL=1`) is already the optimal setup. The RTF of ~30× is dominated by the VQ decoder (tokens → audio), which accounts for ~90% of wall time. The LLM phase runs at 7.2–7.6 tok/s (~34 GB/s memory bandwidth), which is near the practical memory bandwidth ceiling for this integrated GPU. Further improvement would require changes to the Fish Speech model architecture or VQ decoder implementation.
+
 ## ROCm compatibility notes
 
 ### Why not the standard ROCm Ubuntu image?
