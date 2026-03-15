@@ -1,0 +1,5 @@
+references/*.wav
+references/*.mp3
+references/*.flac
+__pycache__/
+*.pyc
